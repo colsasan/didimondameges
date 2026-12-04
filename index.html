@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ダメージシミュレーター</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1c2330;--card:#fff;--bd:#d5d9e0;--ac:#d94a38;--mu:#667085;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171d;--fg:#e8ebf0;--card:#1e232c;--bd:#343b47;--ac:#ff7a66;--mu:#9aa3b2;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14171d;--fg:#e8ebf0;--card:#1e232c;--bd:#343b47;--ac:#ff7a66;--mu:#9aa3b2;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;padding:12px;max-width:760px;margin:auto}
+h1{font-size:18px;margin:4px 0 10px}.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px;margin-bottom:10px}
+.card h2{font-size:14px;margin:0 0 6px;color:var(--ac)}label{display:block;font-size:12px;color:var(--mu);margin-top:6px}
+select,input{width:100%;padding:6px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);font:inherit}
+.g{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.g label{margin-top:0}.sm{font-size:12px;color:var(--mu)}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--fg);margin-top:6px}.chk input{width:auto}
+#res{font-size:15px}.big{font-size:24px;font-weight:700;color:var(--ac)}button{padding:8px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--fg);font:inherit}
+</style></head><body>
+<h1>ダメージシミュレーター</h1><div class="sm" style="margin-bottom:8px">下の項目を選ぶと、すぐ上の結果が変わります。</div>
+<div class="card" id="res" style="position:sticky;top:env(safe-area-inset-top,0px);z-index:5;border-width:2px"></div><div id="sides"></div>
+<div class="card"><h2>技・条件</h2>
+<label>技(攻撃側)</label><select id="mv"></select>
+<div class="g"><div><label>連続回数</label><input id="hits" type="number" min="1" value="1"></div><div><label>連続攻撃(直前の同技回数)</label><input id="rep" type="number" min="1" value="1"></div><div><label>倒された味方数(攻)</label><input id="fn1" type="number" min="0" max="2" value="0"></div><div><label>倒された味方数(防)</label><input id="fn2" type="number" min="0" max="2" value="0"></div></div>
+<div class="chk"><input type="checkbox" id="c1"><span>技の条件成立(ダメおし・じたんだ ×2)</span></div>
+<div class="chk"><input type="checkbox" id="c2"><span>唐突衝動 発動(×1.8)</span></div>
+<div class="chk"><input type="checkbox" id="c3" checked><span>防御側のHPが半分以上(完全要塞)</span></div>
+<div class="chk"><input type="checkbox" id="c4"><span>あくしゅう状態(くさ・どく攻撃×1.5 / 他は毎ターン1/16ダメージ)</span></div>
+<div style="margin-top:8px"><button onclick="swap()">攻撃側⇄防御側を入れ替え</button></div></div>
+<p class="sm">※タイプ相性は標準の相性(無効あり)で計算。ステータス低下は逆数(−1=1/1.5, −2=1/2, −3=1/3)と仮定。カウンター・きしかいせい・変化技は未対応。</p>
+<script>
+const T={N:'ノーマル',F:'ほのお',G:'くさ',W:'みず',C:'かくとう',D:'あく',P:'どく',E:'でんき',R:'じめん',A:'ひこう',H:'ゴースト'};
+const X={N:{H:0},F:{G:2,F:.5,W:.5},G:{W:2,R:2,F:.5,G:.5,P:.5,A:.5},W:{F:2,R:2,W:.5,G:.5},C:{N:2,D:2,P:.5,A:.5,H:0},D:{H:2,C:.5,D:.5},P:{G:2,P:.5,R:.5,H:.5},E:{W:2,A:2,E:.5,G:.5,R:0},R:{F:2,E:2,P:2,G:.5,A:0},A:{G:2,C:2,E:.5},H:{H:2,D:.5,N:0}};
+const MS=`メッシ,GA80
+タネマシンガン,GA30
+ほのおのキバ,FA65
+フレアドライブ,FA130
+ねこだまし,NA55
+おたけび,NS90
+アクアジェット,WA40
+しおふき,WS150
+コールドフレア,WS100
+マッハパンチ,CA50
+インファイト,CA130
+かみなりパンチ,EA75
+フェイタルクロー,PA80
+あくのはどう,DS80
+アクアヘッド,WA90
+エアスラッシュ,AS75
+ダメおし,DA60
+ひびきパンチ,DA210
+しんそく,NA80
+かえんほうしゃ,FS90
+ねっとう,WS80
+じしん,RA100
+ハイドロポンプ,WS110
+10万ボルト,ES90
+クロスポイズン,PA70
+ベノムショック,PA65
+ねらいうち,NA65
+ハイパーボイス,NS80
+どくづき,PA80
+10万ばりき,RA95
+じわれ,RA999
+ローキック,CA65
+ウッドハンマー,GA120
+はかいこうせん,NS150
+ハイウィング,AS80
+すてみタックル,NA120
+ほのおのパンチ,FA75
+舌打ち,FS100
+じたんだ,RA75
+ねっさのだいち,RS70
+だくりゅう,WS90
+うたかたのアリア,WS90
+かみなり,ES110
+ボルテッカー,EA130
+きりさく,NA80
+だいもんじ,FS110
+アシッドボム,PS40
+フレアソング,FS80
+はたく,NA45
+サンダーダイブ,EA100
+オーバードライブ,ES80
+ネギシアタック,GA90
+はやてがえし,CA70
+たたく,CA60
+メガトンキック,NA120
+ダンクシュート,NA999
+ヘドロウェーブ,PS95
+しんくうは,CS40
+きあいだま,CS120
+だいちのちから,RS90
+マッドショット,RS55
+チャージビーム,ES50
+ほうでん,ES80
+かかとおとし,CA120
+むねんのつるぎ,FA90
+かみつく,DA60
+ダブルウィング,AA60
+ブレイブバード,AA120
+ぶんまわす,DA60
+ウェーブタックル,WA120
+くさわけ,GA50
+ドリルライナー,RA80
+かみなりのキバ,EA65
+おはかまいり,HA60
+シャドーハック,HA60
+ボルトチェンジ,EA70
+マジカルフレイム,FS75
+ねっぷう,FS90
+かげうち,HA45
+かみくだく,DA80
+かえんボール,FA120
+ゴッドバード,AA180
+ドリルくちばし,AA80
+シャドーボール,HS80
+うらみつらみ,HS75
+エレキネット,ES65
+はねつぶし,ES70
+リーフストーム,GS130
+クロスチョップ,CA90
+カミデヤイバ,DA180
+ひびきファージ,HS35
+たたりめ,HS65
+ジャッチキル,DA95
+とびあごげり,CA150
+ドレインパンチ,CA75
+ぼうふう,AS110
+コジナリパンチ,EA90
+コジマッハパンチ,CA70
+コジマキシマム,CA220
+DTラリアット,DA90
+じならし,RA60
+クイックターン,WA60`;
+const M={};MS.split('\n').forEach(l=>{const[n,x]=l.split(',');M[n]={n,t:x[0],c:x[1],p:+x.slice(2)}});
+const MD=`ラフレオン|G|120,100,140,60,135,45|仲間やん|あくび;メッシ;タネマシンガン;じこさいせい
+コジラドン|F|95,130,70,80,75,150|怒涛の踏ん張り|ねこだまし;おたけび;ほのおのキバ;フレアドライブ
+レイショウジン|W|140,45,75,120,100,120|冷笑ボディ|いやなおと;アクアジェット;しおふき;コールドフレア
+コジマスキュラー|C|98,140,85,70,75,92|極厚胸板|つるぎのまい;マッハパンチ;インファイト;かみなりパンチ
+コアクサン|DP|130,85,60,95,70,110|びんじょう|わるだくみ;どくどく;フェイタルクロー;あくのはどう
+カイリン|WA|90,65,95,125,95,75|最風|クイックターン;アクアヘッド;おいかぜ;エアスラッシュ
+ヒビヒビキ|D|110,110,85,45,90,100|不幸は蜜の味|おきみやげ;ダメおし;ひびきパンチ;いたみわけ
+アタイチョウ|FA|150,85,60,85,120,75|ターゲット1900|しんそく;かえんほうしゃ;ねっとう;はねる
+リョウゴン|GR|200,70,110,55,95,50|安心感|じしん;あくび;とばす;タネマシンガン
+シャチリチリ|WE|70,80,80,130,80,80|海の幸|ハイドロポンプ;みずびたし;10万ボルト;でんじは
+ネモイ|NP|100,120,60,40,70,135|俺がトップランカー|てっぺき;クロスポイズン;ベノムショック;ねらいうち
+ユウカグラ|WP|75,95,70,80,65,100|ぬれぬれ|ハイパーボイス;しおふき;クリアスモッグ;どくづき
+バイソン|RC|135,90,80,30,50,60|荒い鼻息|10万ばりき;じわれ;ビルドアップ;ローキック
+ナミキング|NG|150,80,100,55,75,35|ナミキフィールド|ステルスカット;だいばくはつ;ウッドハンマー;じしん
+ハバタクツバサ|A|130,95,80,145,80,120|ツバサボディ|エアスラッシュ;はねやすめ;はかいこうせん;ハイウィング
+マエザワン|N|100,65,65,65,65,100|すみません|まもる;すてみタックル;うそなき;おにび
+フジオーガン|RF|130,90,60,90,75,50|マイクラスルーム|ほのおのパンチ;舌打ち;じたんだ;ねっさのだいち
+カワツカサ|W|92,65,80,120,100,75|だる絡み|だくりゅう;うたかたのアリア;アクアジェット;とばす
+キクチュウ|E|80,100,55,100,80,120|キクチクチク|かみなり;ボルテッカー;じこさいせい;きりさく
+タイザール|FC|140,100,55,60,75,100|横揺れ|だいもんじ;マッハパンチ;インファイト;じわれ
+ナカムラファ|PF|110,50,50,95,70,85|マイン|アシッドボム;フレアソング;どくのいと;とばす
+オオニシン|NE|130,80,90,40,60,35|フリースタイル|はたく;かいでんぱ;サンダーダイブ;あくび
+グールデンキ|DE|110,50,80,110,65,60|ふゆう|すてゼリフ;あくのはどう;かえんほうしゃ;オーバードライブ
+ネギシイタケル|CG|130,120,90,15,70,80|エセ正義|はやてがえし;しんそく;カウンター;ネギシアタック
+バスケン|N|30,65,50,20,60,170|バスケライフ|たたく;メガトンキック;ダンクシュート;リフレッシュ
+デカブツブツ|PC|180,50,90,100,70,25|あせっかき|ヘドロウェーブ;しんくうは;きあいだま;ビルドアップ
+ジャマカ|R|110,50,70,90,85,65|コーンロウ|だいちのちから;マッドショット;はかいこうせん;ステルスカット
+セイデンヌ|E|90,70,80,70,80,105|撃ちます|かみなりパンチ;チャージビーム;ほうでん;はたく
+コラプシャン|NC|200,130,100,50,80,55|ピザ食い|インファイト;かかとおとし;すてみタックル;とばす
+スペアリーブン|F|125,90,100,70,55,45|骨までしゃぶる|ほのおのパンチ;むねんのつるぎ;つるぎのまい;かみつく
+ミウ|DA|100,130,60,40,80,90|マスク換え|ダブルウィング;ブレイブバード;ぶんまわす;しおふき
+マツタイト|WG|102,110,70,55,60,65|冷静沈着|ウェーブタックル;クイックターン;くさわけ;まもる
+ビンバオ|RE|140,100,45,70,60,85|栄魂|ドリルライナー;じしん;かみなりのキバ;ステルスカット
+テシガワラ|H|80,130,50,50,80,100|絶対命令|おはかまいり;うらみ;シャドーハック;ボルトチェンジ
+ニシオオヤミ|PR|150,40,140,40,140,20|遅延行為|どくどく;おなら;まもる;じこさいせい
+サイトオユ|HF|95,45,80,120,90,95|火に油|ねっぷう;マジカルフレイム;うらみ;ねこだまし
+アーマーガオ|NR|180,85,110,25,100,15|完全要塞|てっぺき;じしん;あくび;とばす
+ドナルドトラップ|HD|125,105,90,50,80,85|自由主義|かげうち;シャドーハック;かみくだく;メガトンキック
+タカバシラ|FE|125,115,80,75,70,75|サッカープライド|かえんボール;フレアドライブ;サンダーダイブ;でんじは
+ケタダケタ|HP|85,30,75,100,130,90|縛りの眼光|シャドーボール;うらみつらみ;クリアスモッグ;どくどく
+ムネタカ|NA|110,120,80,40,75,110|ムネカワル|きりさく;とばす;ゴッドバード;ドリルくちばし
+デイビットサトル|FWG|130,110,80,110,80,125|توسيع النطاق|おにび;みずびたし;リーフストーム;クロスチョップ
+サカモス|EG|110,65,100,100,90,95|光合成|エレキネット;はねつぶし;くさわけ;てっぺき
+ゲンタロス|WC|120,125,75,35,70,115|慈愛の恵み|アクアジェット;アクアヘッド;ビルドアップ;インファイト
+カミデヤイバ|ND|155,135,120,85,120,105|神剣カミデヤイバ|しんそく;カミデヤイバ;じこさいせい;ゴッドバード
+ジャシンヒビキ|NH|160,80,100,145,100,135|呪炎ウラミノホノオ|あくのはどう;ひびきファージ;たたりめ;いたみわけ
+ミルデュー|RD|180,110,105,45,105,92|唐突衝動|ステルスカット;とばす;DTラリアット;じならし
+シゴ|DC|150,130,90,30,90,160|死後高速|ジャッチキル;とびあごげり;ドレインパンチ;おにび
+ツミ|HA|110,40,100,140,120,102|ねばねば|ぼうふう;シャドーボール;おいかぜ;くしゃみ
+チバシン|EA|170,80,130,125,90,115|上方修正|10万ボルト;エアスラッシュ;リフレッシュ;チバピック
+コジマトリックス|EC|150,175,105,45,105,45|愛のムチ|コジマッチ;コジナリパンチ;コジマッハパンチ;コジマキシマム`;
+const MON={};MD.split('\n').forEach(l=>{const[n,t,s,ab,mv]=l.split('|');MON[n]={n,t:t.split(''),s:s.split(',').map(Number),ab,mv:mv.split(';')}});
+const IT=['なし','癇癪玉','マウンテンヘッド','DOPE','たべのこし','きあいのタスキ','ウィングのかけら','ウーパールーパー','ピザパン','かつら','消毒液','ふうせん','たつじんのおび','ロマン砲'];
+const ST=[['n','状態異常なし'],['burn','やけど'],['poison','どく'],['para','まひ'],['sleep','ねむり'],['panic','パニック'],['cold','冷笑']];
+const SM={'-3':1/3,'-2':.5,'-1':1/1.5,0:1,1:1.5,2:2,3:3};
+const $=i=>document.getElementById(i),g=i=>$(i).value;
+const opt=(a,f)=>a.map(f).join('');
+const stg=(id,l)=>`<div><label>${l}</label><select id="${id}">${opt([3,2,1,0,-1,-2,-3],v=>`<option value="${v}"${v==0?' selected':''}>${v>0?'+':''}${v}</option>`)}</select></div>`;
+const names=Object.keys(MON);
+$('sides').innerHTML=[1,2].map(s=>`<div class="card"><h2>${s==1?'攻撃側':'防御側'}</h2>
+<select id="m${s}">${opt(names,n=>`<option>${n}</option>`)}</select>
+<div class="sm" id="info${s}"></div>
+<div class="g"><div style="grid-column:span 2"><label>装備</label><select id="it${s}">${opt(IT,i=>`<option>${i}</option>`)}</select></div><div style="grid-column:span 2"><label>状態</label><select id="st${s}">${opt(ST,x=>`<option value="${x[0]}">${x[1]}</option>`)}</select></div>
+${stg('sa'+s,'攻撃')}${stg('sb'+s,'防御')}${stg('sc'+s,'特攻')}${stg('sd'+s,'特防')}</div></div>`).join('');
+$('m2').value='アーマーガオ';
+function fillMv(){const a=MON[g('m1')];const all=Object.keys(M);
+$('mv').innerHTML='<optgroup label="取得技">'+opt(a.mv,n=>`<option>${n}</option>`)+'</optgroup><optgroup label="全技">'+opt(all,n=>`<option>${n}</option>`)+'</optgroup>';
+const dm=a.mv.find(n=>M[n]);if(dm)$('mv').value=dm}
+function info(s){const m=MON[g('m'+s)];$('info'+s).textContent=m.t.map(t=>T[t]).join('/')+' | HP'+m.s[0]+' 攻'+m.s[1]+' 防'+m.s[2]+' 特攻'+m.s[3]+' 特防'+m.s[4]+' 素'+m.s[5]+' | 特性:'+m.ab}
+function swap(){const f=['m','it','st','sa','sb','sc','sd'],a=f.map(k=>g(k+1)),b=f.map(k=>g(k+2));f.forEach((k,i)=>{$(k+1).value=b[i];$(k+2).value=a[i]});const x=g('fn1');$('fn1').value=g('fn2');$('fn2').value=x;info(1);info(2);fillMv();calc()}
+function spd(s){const m=MON[g('m'+s)];let v=m.s[5];if(g('it'+s)==='ウィングのかけら')v*=1.5;if(g('st'+s)==='para')v*=.5;return v}
+function calc(){
+const A=MON[g('m1')],D=MON[g('m2')],mv=M[g('mv')],R=$('res');
+if(!mv){R.innerHTML=`「${g('mv')}」は変化技、または計算対象外の技です。`;return}
+let abA=A.ab,abD=D.ab;if(abD==='フリースタイル')abA='';if(A.ab==='フリースタイル')abD='';if(A.ab==='マイクラスルーム')abD='';
+const iA=g('it1'),iD=g('it2'),sA=g('st1'),sD=g('st2'),ph=mv.c==='A';
+let a=A.s[ph?1:3]*SM[g(ph?'sa1':'sc1')],d=D.s[ph?2:4]*(mv.n==='DTラリアット'?1:SM[g(ph?'sb2':'sd2')]);
+if(abA==='不幸は蜜の味')a*=1.2**(+g('fn1')||0);if(abD==='不幸は蜜の味')d*=1.2**(+g('fn2')||0);
+if(iA==='かつら'&&A.n==='マエザワン'&&ph)a*=2;
+if(sA!=='n'&&abA==='愛のムチ'&&ph)a*=1.8;if(sA!=='n'&&abA==='コーンロウ'&&!ph)a*=2;
+if(abD==='完全要塞'&&$('c3').checked)d*=2;
+const ak=$('c4').checked;if(ak&&(A.t.includes('G')||A.t.includes('P')))a*=1.5;
+let p=mv.p,c1=$('c1').checked;const log=[];
+if(mv.n==='ねらいうち'&&D.t.includes('C'))p*=2;if(mv.n==='はねつぶし'&&D.t.includes('A'))p*=2;
+if(mv.n==='たたりめ'&&sD!=='n')p*=2;if(mv.n==='ベノムショック'&&sD==='poison')p*=2;
+if((mv.n==='ダメおし'||mv.n==='じたんだ')&&c1)p*=2;
+if(mv.n==='おはかまいり')p+=50*(+g('fn1')||0);
+let pm=1;
+if(abA==='火に油'&&sD==='burn')pm*=1.3;
+if(abA==='サッカープライド'&&spd(2)>spd(1))pm*=1.8;
+if(abA==='自由主義')pm*=Math.min(2,1+.2*((+g('rep')||1)-1));
+if(abA==='唐突衝動'&&$('c2').checked)pm*=1.8;
+let tm=1;D.t.forEach(t=>{const e=(X[mv.t]||{})[t];if(e!==undefined)tm*=e});
+if(mv.t==='R'&&(iD==='ふうせん'||abD==='ふゆう'))tm=0;
+if(abD==='ぬれぬれ'&&mv.t==='W')tm=0;if(abD==='すみません'&&mv.t==='C')tm=0;if(abD==='バスケライフ'&&mv.t!=='C')tm=0;
+if(abD==='仲間やん'&&(mv.t==='G'||mv.t==='F'))tm*=.5;
+if(abD==='遅延行為')tm*=mv.t==='W'?1.5:.5;
+let im=1;if(iA==='癇癪玉')im*=1.3;if(iA==='ロマン砲')im*=1.5;if(iA==='たつじんのおび'&&tm>1)im*=1.2;
+let bm=(sA==='burn'&&abA!=='愛のムチ')?.5:1;
+const base=(p*pm*a/d)/50+2,k=base*tm*im*bm*4;
+let hits=Math.max(1,+g('hits')||1),ex=abA==='撃ちます'?1.25:1;
+const lo=Math.floor(k*.85),hi=Math.floor(k),HP=D.s[0],tl=lo*hits*ex,th=hi*hits*ex;
+const pc=x=>(x/HP*100).toFixed(1)+'%';
+let v;if(tm===0)v='無効';else if(tl>=HP)v='確定1発';else if(th>=HP)v='乱数1発';else v=`確定${Math.ceil(HP/th)}発〜乱数${Math.ceil(HP/Math.max(tl,1))}発`;
+const eff=tm===0?'効果なし':tm>1?'効果ばつぐん ×'+tm:tm<1?'いまひとつ ×'+tm:'等倍';
+const ex2=[];if(iA==='癇癪玉')ex2.push('癇癪玉:攻撃成功ごとに最大HP1/10('+Math.floor(A.s[0]/10)+')減る');
+if(iD==='マウンテンヘッド')ex2.push('マウンテンヘッド:反撃 '+Math.floor(A.s[0]/10));
+if(iA==='ウーパールーパー')ex2.push('ウーパールーパー:回復 '+Math.floor(lo/4)+'〜'+Math.floor(hi/4));
+if(iA==='ロマン砲')ex2.push('ロマン砲:30%で自滅');
+if(ak)[A,D].forEach(m=>{if(!m.t.includes('G')&&!m.t.includes('P'))ex2.push(m.n+'はあくしゅうで毎ターン '+Math.floor(m.s[0]/16)+' ダメージ')});
+R.innerHTML=`<div class="sm">${A.n}の${mv.n}(${T[mv.t]}/${ph?'攻撃':'特殊'}/威力${Math.round(p*pm)}) → ${D.n}</div>
+<div class="big">${tl}〜${th} <span style="font-size:15px">ダメージ</span></div><div><b>${pc(tl)}〜${pc(th)}</b>(相手HP ${HP}) → <b style="color:var(--ac)">${v}</b></div><div>${eff}</div>
+<details><summary class="sm">計算の内訳・補足</summary><div class="sm">1発 ${lo}〜${hi}${hits>1?` ×${hits}回`:''}${ex>1?'(2回目0.25倍込み)':''}<br>威力 ${Math.round(p*pm)} / 攻撃 ${a.toFixed(0)} / 防御 ${d.toFixed(0)}<br>タイプ ×${tm} ・特性/装備 ×${(pm*im).toFixed(2)} ・やけど ×${bm}${ak?'<br>あくしゅう状態を反映':''}${ex2.length?'<br>'+ex2.join('<br>'):''}</div></details>`}
+['m1','m2'].forEach(i=>$(i).addEventListener('change',()=>{info(1);info(2);if(i==='m1')fillMv();if(['ナミキング','デカブツブツ'].includes(g(i)))$('c4').checked=true;calc()}));
+document.addEventListener('input',calc);document.addEventListener('change',calc);
+info(1);info(2);fillMv();calc();
+</script></body></html>
